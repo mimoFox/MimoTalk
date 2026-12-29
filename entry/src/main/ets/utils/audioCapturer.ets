@@ -1,14 +1,9 @@
 import { fileIo } from '@kit.CoreFileKit';
 import { audio } from '@kit.AudioKit';
 
-class Options {
-  offset?: number;
-  length?: number;
-}
-
 export class fileCapture {
   // 创建音频文件
-  static createAudioFile(userId: string) {
+  static createAudioFile(userId: string): fileIo.File {
     // 判断有无路径,没有就创建
     let dirPath = getContext().filesDir + '/' + userId
     let flag = fileIo.accessSync(dirPath) // 判断目录是否存在
@@ -20,14 +15,8 @@ export class fileCapture {
     // 定义音频文件的类型，和保存路径
     let filePath = dirPath + '/' + Date.now() + '_mimo' + '.wav'
 
-    // 定义保存的文件流
-    let file = fileIo.openSync(filePath, fileIo.OpenMode.CREATE)
-
-    // 关闭文件
-    fileIo.closeSync(file)
-
-    // 将文件路径返回出去
-    return filePath
+    // 复用创建时的文件句柄，由录音结束时关闭
+    return fileIo.openSync(filePath, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.APPEND)
   }
 
   // 删除某个文件
@@ -75,14 +64,11 @@ export default class AudioCaptrer {
   }
 
   // 开始录音
-  static async start(filePath: string) {
+  static async start(file: fileIo.File): Promise<void> {
     try {
       if (!AudioCaptrer.audioCapturer) {
         return
       }
-      let file = fileIo.openSync(filePath, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE)
-      let bufferSize = fileIo.statSync(file.fd).size
-
       // 录音中
       AudioCaptrer.recording = true
 
@@ -94,18 +80,18 @@ export default class AudioCaptrer {
         let size = await AudioCaptrer.audioCapturer.getBufferSize();
         let buffer = await AudioCaptrer.audioCapturer.read(size, true);
         if (buffer) {
-          let options: Options = {
-            offset: bufferSize,
-            length: buffer.byteLength
-          };
-          fileIo.writeSync(file.fd, buffer, options) // 写入文件
-          bufferSize += buffer.byteLength
+          fileIo.writeSync(file.fd, buffer) // 追加写入文件
         }
       }
     } catch (err) {
       console.log('error' + JSON.stringify(err))
+    } finally {
+      try {
+        await fileIo.close(file)
+      } catch (err) {
+        console.error('关闭录音文件失败' + JSON.stringify(err))
+      }
     }
-
   }
 
   // 停止录音

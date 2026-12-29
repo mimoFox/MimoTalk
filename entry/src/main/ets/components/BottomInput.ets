@@ -203,7 +203,7 @@ export default struct BottomInput {
   }
 
   // 发送拍摄图片或者视频
-  async submitVideo() {
+  async submitVideo(): Promise<void> {
     try {
       let pickerProfile: picker.PickerProfile = {
         cameraPosition: camera.CameraPosition.CAMERA_POSITION_BACK
@@ -212,32 +212,23 @@ export default struct BottomInput {
         [picker.PickerMediaType.PHOTO, picker.PickerMediaType.VIDEO], pickerProfile);
       console.log("拍摄图片或者视频:" + JSON.stringify(pickerResult));
 
-      if (pickerResult.mediaType === 'photo' && pickerResult.resultUri != '') {
-        // 将图片保存到沙箱
-        // 如果路径存在则打开，不存在则创建
-        let filePath = getContext().filesDir + '/' + Date.now() + '_mimo' + '.jpg'
-        // 打开文件
-        let file = fileIo.openSync(pickerResult.resultUri, fileIo.OpenMode.READ_ONLY)
-
-        fileIo.copyFileSync(file.fd, filePath)
-
-        fileIo.closeSync(file.fd)
-
-        this.sendPictureMessage(filePath)
-      } else {
-        // 将视频保存到沙箱
-        // 如果路径存在则打开，不存在则创建
-        let filePath = getContext().filesDir + '/' + Date.now() + '_mimo' + '.mp4'
-        // 打开文件
-        let file = fileIo.openSync(pickerResult.resultUri, fileIo.OpenMode.READ_ONLY)
-
-        fileIo.copyFileSync(file.fd, filePath)
-
-        fileIo.closeSync(file.fd)
-
-        this.sendVideoMessage(filePath)
+      if (!pickerResult.resultUri) {
+        return
+      }
+      const isPhoto: boolean = pickerResult.mediaType === 'photo'
+      const filePath: string = getContext().filesDir + '/' + Date.now() + '_mimo' + (isPhoto ? '.jpg' : '.mp4')
+      const file: fileIo.File = await fileIo.open(pickerResult.resultUri, fileIo.OpenMode.READ_ONLY)
+      try {
+        await fileIo.copyFile(file.fd, filePath)
+      } finally {
+        await fileIo.close(file)
       }
 
+      if (isPhoto) {
+        this.sendPictureMessage(filePath)
+      } else {
+        this.sendVideoMessage(filePath)
+      }
     } catch (error) {
       let err = error as BusinessError;
       console.error(`the pick call failed. error code: ${err.code}`);
@@ -281,9 +272,9 @@ export default struct BottomInput {
           });
       } else {
         // 开始录音
-        this.audioFilePath = fileCapture.createAudioFile(this.receiver.userId)
-
-        AudioCaptrer.start(this.audioFilePath)
+        const file: fileIo.File = fileCapture.createAudioFile(this.receiver.userId)
+        this.audioFilePath = file.path
+        AudioCaptrer.start(file)
       }
     })
   }
